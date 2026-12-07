@@ -1,0 +1,8 @@
+node_modules/
+packages/*/dist/
+*.tsbuildinfo
+.project-memory.local.yaml
+.project-memory.local.json
+MEMORY.md
+.DS_Store
+Thumbs.db

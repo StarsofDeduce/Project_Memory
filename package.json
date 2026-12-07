@@ -1,0 +1,23 @@
+{
+  "name": "project-memory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cross-conversation, token-efficient project memory engine for any AI client (Hooks, MCP, and Web/ChatGPT).",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "typecheck": "tsc -b --noEmit",
+    "test": "npm run build && node --test packages/*/dist/**/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}

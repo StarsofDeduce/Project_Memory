@@ -1,0 +1,16 @@
+{
+  "name": "@project-memory/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "project-memory": "./dist/bin.js",
+    "mem": "./dist/bin.js"
+  },
+  "dependencies": {
+    "@project-memory/adapters": "*",
+    "@project-memory/core": "*",
+    "@project-memory/mcp": "*"
+  }
+}
