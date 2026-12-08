@@ -8,10 +8,13 @@ import {
   antigravityAdapter,
   buildWebClientBundle,
   claudeCodeAdapter,
+  codexAdapter,
   installAntigravity,
   installClaudeCode,
+  installCodex,
   uninstallAntigravity,
   uninstallClaudeCode,
+  uninstallCodex,
 } from './index.js';
 
 let tempRoot = '';
@@ -159,5 +162,106 @@ describe('@project-memory/adapters', () => {
     const md = fs.readFileSync(path.join(proj, 'MEMORY.md'), 'utf8');
     assert.ok(md.includes('Ship web bridge'));
     assert.ok(md.includes('Synced from ChatGPT'));
+  });
+
+  it('auto-links Antigravity plugin into T3 Code isolated provider instances and cleans up on uninstall', () => {
+    const agyPluginDir = path.join(tempRoot, 'agy-main-plugin');
+    const skillsSrc = path.join(tempRoot, 'skills-src-t3');
+    fs.mkdirSync(path.join(skillsSrc, 'memory-distill'), { recursive: true });
+    fs.writeFileSync(path.join(skillsSrc, 'memory-distill', 'SKILL.md'), '# distill');
+
+    const t3Root = path.join(tempRoot, 't3-providers-agy');
+    const instA = path.join(t3Root, 'aaa111');
+    const instB = path.join(t3Root, 'bbb222');
+    fs.mkdirSync(path.join(instA, 'config', 'plugins'), { recursive: true });
+    fs.mkdirSync(path.join(instB, 'config', 'plugins'), { recursive: true });
+
+    // Install twice to verify idempotency
+    const res1 = installAntigravity({
+      cliEntryPath: '/fake/Project_Memory/bin.js',
+      skillsSourceDir: skillsSrc,
+      targetDir: agyPluginDir,
+      t3ProvidersDir: t3Root,
+    });
+    const res2 = installAntigravity({
+      cliEntryPath: '/fake/Project_Memory/bin.js',
+      skillsSourceDir: skillsSrc,
+      targetDir: agyPluginDir,
+      t3ProvidersDir: t3Root,
+    });
+    assert.ok(res1.notes.some((n) => n.includes('2 T3 Code')));
+    assert.ok(res2.notes.some((n) => n.includes('2 T3 Code')));
+
+    const linkA = path.join(instA, 'config', 'plugins', 'project-memory');
+    const linkB = path.join(instB, 'config', 'plugins', 'project-memory');
+    assert.ok(fs.existsSync(path.join(linkA, 'hooks.json')));
+    assert.ok(fs.existsSync(path.join(linkB, 'plugin.json')));
+
+    const un = uninstallAntigravity(agyPluginDir, { t3ProvidersDir: t3Root });
+    assert.equal(un.removed, true);
+    assert.equal(un.unlinkedT3Paths.length, 2);
+    assert.equal(fs.existsSync(linkA), false);
+    assert.equal(fs.existsSync(linkB), false);
+  });
+
+  it('converts Codex hooks and installs/uninstalls hooks.json losslessly', () => {
+    const codexDir = path.join(tempRoot, '.codex');
+    const skillsSrc = path.join(tempRoot, 'skills-src-codex');
+    fs.mkdirSync(path.join(skillsSrc, 'memory-distill'), { recursive: true });
+    fs.writeFileSync(path.join(skillsSrc, 'memory-distill', 'SKILL.md'), '# codex');
+    fs.mkdirSync(codexDir, { recursive: true });
+
+    const hooksPath = path.join(codexDir, 'hooks.json');
+    fs.writeFileSync(
+      hooksPath,
+      JSON.stringify({
+        hooks: {
+          UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'orca-codex-hook.cmd', timeout: 10 }] }],
+          Stop: [{ hooks: [{ type: 'command', command: 'orca-codex-hook.cmd', timeout: 10 }] }],
+        },
+      }),
+    );
+
+    // Install twice (idempotent)
+    installCodex({ cliEntryPath: '/fake/Project_Memory/bin.js', skillsSourceDir: skillsSrc, targetDir: codexDir });
+    installCodex({ cliEntryPath: '/fake/Project_Memory/bin.js', skillsSourceDir: skillsSrc, targetDir: codexDir });
+
+    const afterInstall = JSON.parse(fs.readFileSync(hooksPath, 'utf8')) as {
+      hooks: Record<string, unknown[]>;
+    };
+    assert.equal(afterInstall.hooks.UserPromptSubmit?.length, 2);
+    assert.equal(afterInstall.hooks.PostToolUse?.length, 1);
+    assert.equal(afterInstall.hooks.Stop?.length, 2);
+
+    // Uninstall preserves pre-existing hooks
+    const un = uninstallCodex(codexDir);
+    assert.equal(un.removed, true);
+    const afterUninstall = JSON.parse(fs.readFileSync(hooksPath, 'utf8')) as {
+      hooks: Record<string, unknown[]>;
+    };
+    assert.equal(afterUninstall.hooks.UserPromptSubmit?.length, 1);
+    assert.equal(afterUninstall.hooks.PostToolUse, undefined);
+    assert.equal(afterUninstall.hooks.Stop?.length, 1);
+
+    // Protocol verification: normal inject + /memoff suppression
+    const proj = path.join(tempRoot, 'codex-proj');
+    fs.mkdirSync(proj, { recursive: true });
+    const engine = new MemoryEngine();
+
+    const offEvt = codexAdapter.normalizeEvent(
+      'user-prompt-submit',
+      JSON.stringify({ session_id: 'cx-off', cwd: proj, prompt: '/memoff quick question' }),
+    );
+    const offOut = codexAdapter.formatOutput(offEvt, engine.handleEvent(offEvt));
+    assert.equal(offOut.stdout, '{}');
+
+    const onEvt = codexAdapter.normalizeEvent(
+      'user-prompt-submit',
+      JSON.stringify({ session_id: 'cx-on', cwd: proj, prompt: 'continue feature' }),
+    );
+    const onOut = codexAdapter.formatOutput(onEvt, engine.handleEvent(onEvt));
+    const parsed = JSON.parse(onOut.stdout) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
+    assert.equal(parsed.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    assert.ok(parsed.hookSpecificOutput.additionalContext.includes('<project-memory'));
   });
 });

@@ -11,7 +11,7 @@
 ## 2. Build & Self-Test
 
 ```bash
-git clone <repo-url> Project_Memory
+git clone https://github.com/StarsofDeduce/Project_Memory.git Project_Memory
 cd Project_Memory
 npm install
 npm run build
@@ -27,19 +27,25 @@ All test suites (`core`, `adapters`, `mcp`, `cli` E2E) must pass with zero TypeS
 
 ```bash
 # Antigravity native plugin (~/.gemini/config/plugins/project-memory/)
+# Automatically links into all T3 Code isolated Antigravity provider instances
+# under ~/.t3/userdata/providers/antigravity/*/config/plugins/ (disable via --no-t3)
 node packages/cli/dist/bin.js install antigravity
 
 # Claude Code lossless hook merge (~/.claude/settings.json + skills)
 node packages/cli/dist/bin.js install claude-code
 
-# Install all supported native hosts (add --no-mcp to skip MCP config)
+# Codex lossless hook merge (~/.codex/hooks.json + skills)
+node packages/cli/dist/bin.js install codex
+
+# Install all supported native hosts (add --no-mcp to skip MCP config, --no-t3 to skip T3 Code links)
 node packages/cli/dist/bin.js install all
 ```
 
-Optional global `mem` CLI command & Claude Code MCP registration:
+Optional global `mem` CLI command & MCP registration:
 ```bash
 npm link -w @project-memory/cli
 claude mcp add project-memory -- node "<abs-path-to-Project_Memory>/packages/cli/dist/bin.js" mcp
+codex mcp add project-memory -- node "<abs-path-to-Project_Memory>/packages/cli/dist/bin.js" mcp
 ```
 
 ---
