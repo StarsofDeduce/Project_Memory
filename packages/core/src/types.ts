@@ -1,6 +1,7 @@
 export type HostKind =
   | 'antigravity'
   | 'claude-code'
+  | 'codex'
   | 'mcp'
   | 'cli'
   | 'chatgpt'

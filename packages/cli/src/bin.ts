@@ -9,8 +9,10 @@ import {
   getHostAdapter,
   installAntigravity,
   installClaudeCode,
+  installCodex,
   uninstallAntigravity,
   uninstallClaudeCode,
+  uninstallCodex,
 } from '@project-memory/adapters';
 import {
   applyGitTrackMode,
@@ -95,9 +97,9 @@ Usage:
                                                  Switch MEMORY.md git tracking mode
   mem config --distill <deterministic|hybrid|llm> [--budget <n>] [--project]
                                                  Update global or per-project configuration
-  mem install <antigravity|claude-code|all> [--no-mcp] [--target <dir>]
-  mem uninstall <antigravity|claude-code|all> [--target <dir>]
-  mem hook <antigravity|claude-code> <event>     Internal lifecycle hook entrypoint
+  mem install <antigravity|claude-code|codex|all> [--no-mcp] [--no-t3] [--target <dir>]
+  mem uninstall <antigravity|claude-code|codex|all> [--no-t3] [--target <dir>]
+  mem hook <antigravity|claude-code|codex> <event>     Internal lifecycle hook entrypoint
   mem mcp                                        Start zero-dependency Stdio MCP server
 `);
 }
@@ -384,6 +386,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
   if (command === 'install') {
     const target = (rest[0] ?? 'all').toLowerCase();
     const includeMcp = !hasFlag(rest, '--no-mcp');
+    const linkT3Providers = !hasFlag(rest, '--no-t3');
     const customTarget = getFlagValue(rest, '--target');
     const results = [];
 
@@ -393,6 +396,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
           cliEntryPath: __filename,
           skillsSourceDir: SKILLS_DIR,
           includeMcp,
+          linkT3Providers,
           targetDir: target === 'antigravity' ? customTarget : undefined,
         }),
       );
@@ -407,8 +411,18 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
         }),
       );
     }
+    if (target === 'codex' || target === 'all') {
+      results.push(
+        installCodex({
+          cliEntryPath: __filename,
+          skillsSourceDir: SKILLS_DIR,
+          includeMcp,
+          targetDir: target === 'codex' ? customTarget : undefined,
+        }),
+      );
+    }
     if (results.length === 0) {
-      console.error(`Unknown install target: ${target}. Expected antigravity | claude-code | all`);
+      console.error(`Unknown install target: ${target}. Expected antigravity | claude-code | codex | all`);
       process.exitCode = 1;
       return;
     }
@@ -418,18 +432,27 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<vo
 
   if (command === 'uninstall') {
     const target = (rest[0] ?? 'all').toLowerCase();
+    const unlinkT3Providers = !hasFlag(rest, '--no-t3');
     const customTarget = getFlagValue(rest, '--target');
     const results = [];
     if (target === 'antigravity' || target === 'all') {
       results.push({
         host: 'antigravity',
-        ...uninstallAntigravity(target === 'antigravity' ? customTarget : undefined),
+        ...uninstallAntigravity(target === 'antigravity' ? customTarget : undefined, {
+          unlinkT3Providers,
+        }),
       });
     }
     if (target === 'claude-code' || target === 'all') {
       results.push({
         host: 'claude-code',
         ...uninstallClaudeCode(target === 'claude-code' ? customTarget : undefined),
+      });
+    }
+    if (target === 'codex' || target === 'all') {
+      results.push({
+        host: 'codex',
+        ...uninstallCodex(target === 'codex' ? customTarget : undefined),
       });
     }
     console.log(JSON.stringify({ ok: true, results }, null, 2));

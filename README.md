@@ -104,20 +104,24 @@ npm test
 
 ### 2. 一键安装到本机 Agent 宿主（幂等、绝不覆盖原有 Hooks）
 ```bash
-# 安装 Antigravity 原生插件（PreInvocation + PostToolUse + Stop + MCP + Skills）
+# 安装 Antigravity 原生插件（自动同步联接至 T3 Code 隔离实例 ~/.t3/userdata/providers/antigravity/*/config/plugins）
 node packages/cli/dist/bin.js install antigravity
 
 # 无损合并 Claude Code Hooks（~/.claude/settings.json）与 Skills
 node packages/cli/dist/bin.js install claude-code
 
-# 一键全部安装
+# 无损合并 Codex Hooks（~/.codex/hooks.json）与 Skills
+node packages/cli/dist/bin.js install codex
+
+# 一键全部安装（可用 --no-t3 关闭 T3 Code 自动联接）
 node packages/cli/dist/bin.js install all
 ```
 
-可选注册全局命令与 Claude Code MCP：
+可选注册全局命令与 MCP：
 ```bash
 npm link -w @project-memory/cli
 claude mcp add project-memory -- node "<Project_Memory绝对路径>/packages/cli/dist/bin.js" mcp
+codex mcp add project-memory -- node "<Project_Memory绝对路径>/packages/cli/dist/bin.js" mcp
 ```
 
 ### 3. 日常常用命令

@@ -11,6 +11,10 @@ export interface InstallOptions {
   skillsSourceDir: string;
   includeMcp?: boolean;
   targetDir?: string;
+  /** Override `~/.t3/userdata/providers/antigravity` discovery root (mainly for tests/custom T3 installs). */
+  t3ProvidersDir?: string;
+  /** Automatically link Antigravity plugin into T3 Code isolated provider instances (default: true when targetDir is omitted). */
+  linkT3Providers?: boolean;
 }
 
 export interface InstallResult {

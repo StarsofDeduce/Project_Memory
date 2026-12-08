@@ -176,6 +176,55 @@ export function getAntigravityPluginDir(customDir?: string): string {
   return path.join(os.homedir(), '.gemini', 'config', 'plugins', 'project-memory');
 }
 
+export function getT3AntigravityProvidersRoot(customRoot?: string): string {
+  if (customRoot) return path.resolve(customRoot);
+  return path.join(os.homedir(), '.t3', 'userdata', 'providers', 'antigravity');
+}
+
+export function discoverT3AntigravityProviderDirs(customRoot?: string): string[] {
+  const root = getT3AntigravityProvidersRoot(customRoot);
+  if (!fs.existsSync(root)) return [];
+  const dirs: string[] = [];
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    dirs.push(path.join(root, entry.name));
+  }
+  return dirs;
+}
+
+function linkOrCopyPluginDir(sourceDir: string, destDir: string): 'linked' | 'copied' {
+  const resolvedSource = path.resolve(sourceDir);
+  fs.mkdirSync(path.dirname(destDir), { recursive: true });
+
+  try {
+    const st = fs.lstatSync(destDir);
+    if (st.isSymbolicLink()) {
+      try {
+        const existingTarget = path.resolve(path.dirname(destDir), fs.readlinkSync(destDir));
+        if (existingTarget.toLowerCase() === resolvedSource.toLowerCase()) {
+          return 'linked';
+        }
+      } catch {
+        // fall through and replace stale link
+      }
+      fs.unlinkSync(destDir);
+    } else {
+      fs.rmSync(destDir, { recursive: true, force: true });
+    }
+  } catch {
+    // destDir does not exist yet
+  }
+
+  try {
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    fs.symlinkSync(resolvedSource, destDir, linkType);
+    return 'linked';
+  } catch {
+    copyDirectoryRecursive(resolvedSource, destDir);
+    return 'copied';
+  }
+}
+
 export function installAntigravity(options: InstallOptions): InstallResult {
   const pluginDir = getAntigravityPluginDir(options.targetDir);
   const cliPosix = quotePosixPath(path.resolve(options.cliEntryPath));
@@ -282,21 +331,72 @@ export function installAntigravity(options: InstallOptions): InstallResult {
     installedPaths.push(destSkills);
   }
 
+  // 6. Auto-link into T3 Code isolated Antigravity provider instances (~/.t3/userdata/providers/antigravity/<hash>/config/plugins)
+  const shouldLinkT3 =
+    options.linkT3Providers !== false &&
+    (!options.targetDir || Boolean(options.t3ProvidersDir));
+  const linkedT3Paths: string[] = [];
+  if (shouldLinkT3) {
+    for (const providerDir of discoverT3AntigravityProviderDirs(options.t3ProvidersDir)) {
+      const destPluginPath = path.join(providerDir, 'config', 'plugins', 'project-memory');
+      if (path.resolve(destPluginPath).toLowerCase() === path.resolve(pluginDir).toLowerCase()) {
+        continue;
+      }
+      linkOrCopyPluginDir(pluginDir, destPluginPath);
+      linkedT3Paths.push(destPluginPath);
+      installedPaths.push(destPluginPath);
+    }
+  }
+
+  const notes = [
+    `Installed Antigravity plugin at ${pluginDir}`,
+    'Hooks registered: PreInvocation (/memoff gate + budgeted inject), PostToolUse (file tracker), Stop (auto-sync).',
+  ];
+  if (linkedT3Paths.length > 0) {
+    notes.push(
+      `Linked into ${linkedT3Paths.length} T3 Code isolated Antigravity provider instance(s).`,
+    );
+  }
+
   return {
     host: 'antigravity',
     installedPaths,
-    notes: [
-      `Installed Antigravity plugin at ${pluginDir}`,
-      'Hooks registered: PreInvocation (/memoff gate + budgeted inject), PostToolUse (file tracker), Stop (auto-sync).',
-    ],
+    notes,
   };
 }
 
-export function uninstallAntigravity(customDir?: string): { removed: boolean; path: string } {
+export function uninstallAntigravity(
+  customDir?: string,
+  options?: { t3ProvidersDir?: string; unlinkT3Providers?: boolean },
+): { removed: boolean; path: string; unlinkedT3Paths: string[] } {
   const pluginDir = getAntigravityPluginDir(customDir);
-  if (!fs.existsSync(pluginDir)) {
-    return { removed: false, path: pluginDir };
+  let removed = false;
+  if (fs.existsSync(pluginDir)) {
+    fs.rmSync(pluginDir, { recursive: true, force: true });
+    removed = true;
   }
-  fs.rmSync(pluginDir, { recursive: true, force: true });
-  return { removed: true, path: pluginDir };
+
+  const unlinkedT3Paths: string[] = [];
+  const shouldUnlinkT3 =
+    options?.unlinkT3Providers !== false &&
+    (!customDir || Boolean(options?.t3ProvidersDir));
+  if (shouldUnlinkT3) {
+    for (const providerDir of discoverT3AntigravityProviderDirs(options?.t3ProvidersDir)) {
+      const destPluginPath = path.join(providerDir, 'config', 'plugins', 'project-memory');
+      try {
+        const st = fs.lstatSync(destPluginPath);
+        if (st.isSymbolicLink()) {
+          fs.unlinkSync(destPluginPath);
+        } else {
+          fs.rmSync(destPluginPath, { recursive: true, force: true });
+        }
+        unlinkedT3Paths.push(destPluginPath);
+        removed = true;
+      } catch {
+        // not present in this provider instance
+      }
+    }
+  }
+
+  return { removed, path: pluginDir, unlinkedT3Paths };
 }
